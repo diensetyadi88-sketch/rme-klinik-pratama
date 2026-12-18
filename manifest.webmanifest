@@ -1,0 +1,8 @@
+{
+  "name": "RME Klinik Pratama",
+  "short_name": "RME Klinik",
+  "start_url": ".",
+  "display": "standalone",
+  "background_color": "#f2f7fa",
+  "theme_color": "#126b8b"
+}
