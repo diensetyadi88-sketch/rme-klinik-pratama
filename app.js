@@ -155,21 +155,29 @@ async function dashboard() {
   console.log('MEMBERSHIP:', membership);
   console.log('MEMBERSHIP ERROR:', error);
   
-  if (error || !membership || !membership.active) {
-    app.innerHTML = `
-      <section class="panel">
-        <h1>Akses Klinik Belum Tersedia</h1>
-        <p>${esc(error?.message || 'Tidak ada keanggotaan klinik aktif.')}</p>
-      </section>
-    `;
-    return;
-  }
+ 
+if (error || !membership || !membership.active) {
+  app.innerHTML = `
+    <section class="panel">
+      <h1>Diagnosa Akses Klinik</h1>
 
-  currentMembership = membership;
-  setStatus(`Terhubung · ${membership.role}`);
+      <p><strong>User ID login:</strong></p>
+      <p>${esc(user.id)}</p>
 
-  renderMainLayout();
-  await loadPatients();
+      <p><strong>Clinic ID aplikasi:</strong></p>
+      <p>${esc(CLINIC_ID)}</p>
+
+      <p><strong>Hasil membership:</strong></p>
+      <p>${membership ? 'Data ditemukan' : 'Data tidak ditemukan'}</p>
+
+      <p><strong>Status aktif:</strong></p>
+      <p>${membership ? String(membership.active) : '-'}</p>
+
+      <p><strong>Error Supabase:</strong></p>
+      <p>${esc(error?.message || 'Tidak ada error Supabase')}</p>
+    </section>
+  `;
+  return;
 }
 
 // ============================================
