@@ -955,26 +955,22 @@ async function loadEncounterHistory(patientId) {
 // ============================================
 
 async function loadUsers() {
+ 
+async function loadUsers() {
   const list = document.querySelector('#userList');
-
   if (!list) return;
 
-  const role = String(currentMembership?.role || '')
-    .toLowerCase();
+  const actorRole = String(currentMembership?.role || '').toLowerCase();
 
-  if (!['admin', 'owner'].includes(role)) {
+  if (!['admin', 'owner'].includes(actorRole)) {
     list.innerHTML = `
-      <tr>
-        <td colspan="5">Anda tidak memiliki akses.</td>
-      </tr>
+      <tr><td colspan="5">Anda tidak memiliki akses.</td></tr>
     `;
     return;
   }
 
   list.innerHTML = `
-    <tr>
-      <td colspan="5">Memuat daftar pengguna...</td>
-    </tr>
+    <tr><td colspan="5">Memuat daftar pengguna...</td></tr>
   `;
 
   const { data, error } = await client
@@ -985,34 +981,166 @@ async function loadUsers() {
 
   if (error) {
     list.innerHTML = `
-      <tr>
-        <td colspan="5">${esc(error.message)}</td>
-      </tr>
+      <tr><td colspan="5">${esc(error.message)}</td></tr>
     `;
     return;
   }
 
   if (!data || data.length === 0) {
     list.innerHTML = `
-      <tr>
-        <td colspan="5">Belum ada anggota klinik.</td>
-      </tr>
+      <tr><td colspan="5">Belum ada anggota klinik.</td></tr>
     `;
     return;
   }
 
-  list.innerHTML = data.map(member => `
-    <tr>
-      <td>${esc(member.full_name || 'Belum ada nama')}</td>
-      <td>${esc(member.user_id)}</td>
-      <td>${esc(member.role)}</td>
-      <td>
-        ${member.active
-          ? '<span>Aktif</span>'
-          : '<span>Nonaktif</span>'}
-      </td>
-    </tr>
-  `).join('');
+  list.innerHTML = data.map(member => {
+    const isSelf = member.user_id === currentMembership?.user_id;
+    const isProtected =
+      ['owner', 'admin'].includes(member.role);
+
+    const canManage =
+      !isSelf &&
+      (actorRole === 'owner' || !isProtected);
+
+    let actions = '<span>-</span>';
+
+    if (canManage) {
+      actions = `
+        ${actorRole === 'owner' ? `
+          <button type="button"
+            data-action="edit"
+            data-user="${esc(member.user_id)}">
+            Edit
+          </button>
+        ` : ''}
+
+        <button type="button"
+          data-action="toggle"
+          data-user="${esc(member.user_id)}"
+          data-role="${esc(member.role)}"
+          data-active="${member.active}">
+          ${member.active ? 'Nonaktifkan' : 'Aktifkan'}
+        </button>
+      `;
+    }
+
+    return `
+      <tr>
+        <td>${esc(member.full_name || 'Belum ada nama')}</td>
+        <td>${esc(member.user_id)}</td>
+        <td>${esc(member.role)}</td>
+        <td>
+          ${member.active ? 'Aktif' : 'Nonaktif'}
+        </td>
+        <td>${actions}</td>
+      </tr>
+    `;
+  }).join('');
+
+  // Pasang event listener satu kali
+  if (!list.dataset.actionsBound) {
+    list.dataset.actionsBound = 'true';
+
+    list.addEventListener('click', async event => {
+      const button = event.target.closest('button[data-action]');
+      if (!button || !list.contains(button)) return;
+
+      const action = button.dataset.action;
+      const userId = button.dataset.user;
+
+      const member = data.find(item => item.user_id === userId);
+      if (!member) return;
+
+      const roleNow = String(
+        currentMembership?.role || ''
+      ).toLowerCase();
+
+      if (userId === currentMembership?.user_id) {
+        showMessage('userMessage', 'Tidak boleh mengubah akun sendiri.');
+        return;
+      }
+
+      if (roleNow !== 'owner' && roleNow !== 'admin') {
+        showMessage('userMessage', 'Akses ditolak.');
+        return;
+      }
+
+      if (
+        roleNow === 'admin' &&
+        ['owner', 'admin'].includes(member.role)
+      ) {
+        showMessage('userMessage', 'Tidak boleh mengubah Owner atau Admin.');
+        return;
+      }
+
+      let newRole = member.role;
+      let newActive = member.active;
+
+      if (action === 'edit') {
+        if (roleNow !== 'owner') return;
+
+        const answer = prompt(
+          'Masukkan peran baru:\nowner, admin, doctor, nurse, cashier, viewer',
+          member.role
+        );
+
+        if (answer === null) return;
+
+        newRole = answer.trim().toLowerCase();
+
+        if (![
+          'owner', 'admin', 'doctor',
+          'nurse', 'cashier', 'viewer'
+        ].includes(newRole)) {
+          showMessage('userMessage', 'Peran tidak valid.');
+          return;
+        }
+      }
+
+      if (action === 'toggle') {
+        newActive = !member.active;
+
+        if (!confirm(
+          `${newActive ? 'Aktifkan' : 'Nonaktifkan'} anggota ${member.full_name || ''}?`
+        )) return;
+      }
+
+      if (action !== 'edit' && action !== 'toggle') return;
+
+      if (action === 'edit' && newRole === member.role) return;
+
+      button.disabled = true;
+
+      try {
+        const { data: result, error: rpcError } = await client.rpc(
+          'manage_clinic_member',
+          {
+            p_clinic: CLINIC_ID,
+            p_user: userId,
+            p_role: newRole,
+            p_active: newActive
+          }
+        );
+
+        if (rpcError) throw rpcError;
+
+        if (result !== true) {
+          throw new Error('Perubahan tidak berhasil.');
+        }
+
+        showMessage('userMessage', 'Perubahan berhasil disimpan.');
+
+        await loadUsers();
+
+      } catch (err) {
+        showMessage(
+          'userMessage',
+          err.message || 'Terjadi kesalahan.'
+        );
+        button.disabled = false;
+      }
+    });
+  }
 
   showMessage(
     'userMessage',
