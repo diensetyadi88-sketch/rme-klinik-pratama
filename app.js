@@ -213,7 +213,15 @@ function renderMainLayout() {
           <div class="grid">
             <label>
               Nomor RM
-              <input name="mrn" placeholder="Contoh RM-0001" required>
+              <input
+                name="mrn"
+                id="patientMRN"
+                placeholder="Otomatis dibuat sistem"
+                readonly
+              >
+              <small class="muted">
+                Nomor RM akan dibuat otomatis saat pasien disimpan.
+              </small>
             </label>
 
             <label>
