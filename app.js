@@ -149,7 +149,12 @@ async function dashboard() {
     .eq('clinic_id', CLINIC_ID)
     .eq('user_id', user.id)
     .maybeSingle();
-
+  
+  console.log('USER LOGIN:', user.id);
+  console.log('CLINIC ID:', CLINIC_ID);
+  console.log('MEMBERSHIP:', membership);
+  console.log('MEMBERSHIP ERROR:', error);
+  
   if (error || !membership || !membership.active) {
     app.innerHTML = `
       <section class="panel">
