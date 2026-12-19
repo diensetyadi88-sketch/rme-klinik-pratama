@@ -341,7 +341,42 @@ function renderMainLayout() {
     </div>
   </section>
 </section>
+<section id="page-users" hidden>
+  <section class="panel">
+    <div class="top">
+      <h2>Manajemen Pengguna</h2>
 
+      <button type="button" id="refreshUsers">
+        Muat Ulang
+      </button>
+    </div>
+
+    <p class="muted">
+      Daftar pengguna yang terdaftar sebagai anggota klinik.
+    </p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Nama Pengguna</th>
+            <th>User ID</th>
+            <th>Peran</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+
+        <tbody id="userList">
+          <tr>
+            <td colspan="4">Memuat pengguna...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p id="userMessage" class="muted"></p>
+  </section>
+</section>
     <section class="panel message">
       Versi ini masih memerlukan internet untuk login,
       membaca, dan menyimpan data.
