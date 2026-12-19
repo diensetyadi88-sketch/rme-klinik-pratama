@@ -1258,6 +1258,16 @@ async function loadAudit() {
     if (!result.error) {
       members = result.data || [];
     }
+    list.innerHTML = auditCache.map(log => `
+  <div class="audit-item">
+    <strong>${log.action || '-'}</strong>
+    <p>Pengguna: ${log.user_name || '-'}</p>
+    <p>Aktivitas: ${log.description || '-'}</p>
+    <small>${log.created_at
+      ? new Date(log.created_at).toLocaleString('id-ID')
+      : '-'}</small>
+  </div>
+`).join('');
   }
 
   list.innerHTML = auditCache.map(log => {
