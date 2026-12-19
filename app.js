@@ -32,6 +32,7 @@ let currentMembership = null;
 let patientCache = [];
 let activePatientId = null;
 let editingEncounterId = null;
+let auditCache = [];
 
 // ============================================
 // FUNGSI DASAR
@@ -188,15 +189,22 @@ function renderMainLayout() {
     </div>
 
     <nav class="top" aria-label="Menu utama">
-      <button type="button" data-page="patients">
-        Data Pasien
-      </button>
+  <button type="button" data-page="patients">
+    Data Pasien
+  </button>
 
-      <button type="button" data-page="medical">
-        Rekam Medis
-      </button>
-    </nav>
+  <button type="button" data-page="medical">
+    Rekam Medis
+  </button>
 
+  ${['admin', 'owner'].includes(
+    String(currentMembership.role).toLowerCase()
+  ) ? `
+    <button type="button" data-page="audit">
+      Audit Aktivitas
+    </button>
+  ` : ''}
+</nav>
     <section id="page-patients">
       <section class="panel">
         <h2>Tambah Pasien</h2>
@@ -281,6 +289,26 @@ function renderMainLayout() {
     </section>
 
     <section id="page-medical" hidden>
+    <section id="page-audit" hidden>
+  <section class="panel">
+    <div class="top">
+      <h2>Riwayat Aktivitas Audit</h2>
+
+      <button type="button" id="refreshAudit">
+        Muat Ulang Audit
+      </button>
+    </div>
+
+    <p class="muted">
+      Riwayat pembuatan dan perubahan rekam medis.
+      Hanya Admin dan Owner yang dapat melihat halaman ini.
+    </p>
+
+    <div id="auditList">
+      Memuat riwayat audit...
+    </div>
+  </section>
+</section>
       <section class="panel">
         <h2>Rekam Medis Pasien</h2>
         <p class="muted">
@@ -312,9 +340,24 @@ function renderMainLayout() {
     </section>
   `;
 
-  document.querySelectorAll('[data-page]').forEach(button => {
-    button.onclick = () => showPage(button.dataset.page);
-  });
+ document.querySelectorAll('[data-page]').forEach(button => {
+  button.onclick = async () => {
+    const page = button.dataset.page;
+
+    showPage(page);
+
+    if (page === 'audit') {
+      await loadAudit();
+    }
+  };
+});
+
+const refreshAuditButton =
+  document.querySelector('#refreshAudit');
+
+if (refreshAuditButton) {
+  refreshAuditButton.onclick = loadAudit;
+}
 
   document.querySelector('#refresh').onclick = async () => {
     await loadPatients();
@@ -355,8 +398,13 @@ function showPage(page) {
 
   document.querySelector('#page-medical').hidden =
     page !== 'medical';
-}
 
+  const auditPage = document.querySelector('#page-audit');
+
+  if (auditPage) {
+    auditPage.hidden = page !== 'audit';
+  }
+}
 // ============================================
 // DATA PASIEN
 // ============================================
@@ -839,6 +887,231 @@ async function loadEncounterHistory(patientId) {
       renderEncounterForm(record);
     };
   });
+}
+
+// ============================================
+// RIWAYAT AKTIVITAS AUDIT
+// KHUSUS ADMIN DAN OWNER
+// ============================================
+
+async function loadAudit() {
+  const list = document.querySelector('#auditList');
+
+  if (!list) return;
+
+  const role = String(currentMembership?.role || '')
+    .toLowerCase();
+
+  if (!['admin', 'owner'].includes(role)) {
+    list.textContent = 'Anda tidak memiliki akses audit.';
+    return;
+  }
+
+  list.textContent = 'Memuat riwayat aktivitas...';
+
+  const { data: logs, error } = await client
+    .from('encounter_audit_logs')
+    .select(`
+      id,
+      clinic_id,
+      encounter_id,
+      action,
+      changed_by,
+      changed_at,
+      old_data,
+      new_data
+    `)
+    .eq('clinic_id', CLINIC_ID)
+    .order('changed_at', { ascending: false })
+    .limit(100);
+
+  if (error) {
+    list.textContent =
+      'Gagal memuat audit: ' + error.message;
+    return;
+  }
+
+  auditCache = logs || [];
+
+  if (!auditCache.length) {
+    list.textContent = 'Belum ada aktivitas audit.';
+    return;
+  }
+
+  const patientIds = [...new Set(
+    auditCache
+      .map(log =>
+        log.new_data?.patient_id ||
+        log.old_data?.patient_id
+      )
+      .filter(Boolean)
+  )];
+
+  const userIds = [...new Set(
+    auditCache
+      .map(log => log.changed_by)
+      .filter(Boolean)
+  )];
+
+  let patients = [];
+  let members = [];
+
+  if (patientIds.length) {
+    const result = await client
+      .from('patients')
+      .select('id,mrn,name')
+      .eq('clinic_id', CLINIC_ID)
+      .in('id', patientIds);
+
+    if (!result.error) {
+      patients = result.data || [];
+    }
+  }
+
+  if (userIds.length) {
+    const result = await client
+      .from('clinic_members')
+      .select('user_id,full_name,role')
+      .eq('clinic_id', CLINIC_ID)
+      .in('user_id', userIds);
+
+    if (!result.error) {
+      members = result.data || [];
+    }
+  }
+
+  list.innerHTML = auditCache.map(log => {
+    const patientId =
+      log.new_data?.patient_id ||
+      log.old_data?.patient_id;
+
+    const patient = patients.find(
+      p => p.id === patientId
+    );
+
+    const member = members.find(
+      m => m.user_id === log.changed_by
+    );
+
+    const actionLabel =
+      log.action === 'INSERT'
+        ? 'Rekam medis dibuat'
+        : 'Rekam medis diperbarui';
+
+    const dateLabel = new Date(
+      log.changed_at
+    ).toLocaleString('id-ID');
+
+    return `
+      <article class="panel">
+        <h3>${esc(actionLabel)}</h3>
+
+        <p>
+          <strong>Pasien:</strong>
+          ${esc(patient?.name || 'Data tidak tersedia')}
+        </p>
+
+        <p>
+          <strong>No. RM:</strong>
+          ${esc(patient?.mrn || '-')}
+        </p>
+
+        <p>
+          <strong>Petugas:</strong>
+          ${esc(member?.full_name || log.changed_by || '-')}
+        </p>
+
+        <p>
+          <strong>Peran:</strong>
+          ${esc(member?.role || '-')}
+        </p>
+
+        <p>
+          <strong>Waktu:</strong>
+          ${esc(dateLabel)}
+        </p>
+
+        <button type="button"
+          data-audit-detail="${esc(log.id)}">
+          Lihat Detail Perubahan
+        </button>
+
+        <div id="audit-detail-${esc(log.id)}" hidden></div>
+      </article>
+    `;
+  }).join('');
+
+  list.querySelectorAll('[data-audit-detail]')
+    .forEach(button => {
+      button.onclick = () => {
+        const log = auditCache.find(
+          item => item.id === button.dataset.auditDetail
+        );
+
+        if (!log) return;
+
+        const detail = document.querySelector(
+          '#audit-detail-' + log.id
+        );
+
+        if (detail.hidden) {
+          detail.innerHTML = auditSnapshotHtml(log);
+          detail.hidden = false;
+          button.textContent = 'Tutup Detail';
+        } else {
+          detail.hidden = true;
+          button.textContent = 'Lihat Detail Perubahan';
+        }
+      };
+    });
+}
+
+
+// ============================================
+// PERBANDINGAN DATA SEBELUM DAN SESUDAH
+// ============================================
+
+function auditSnapshotHtml(log) {
+  const fields = {
+    visit_date: 'Tanggal kunjungan',
+    complaint: 'Keluhan',
+    history_of_present_illness: 'Riwayat penyakit',
+    blood_pressure: 'Tekanan darah',
+    pulse: 'Nadi',
+    temperature: 'Suhu',
+    respiratory_rate: 'Pernapasan',
+    weight: 'Berat badan',
+    height: 'Tinggi badan',
+    physical_exam: 'Pemeriksaan fisik',
+    assessment: 'Diagnosis / asesmen',
+    plan: 'Rencana tindakan',
+    progress_note: 'Catatan perkembangan'
+  };
+
+  function renderSnapshot(data) {
+    if (!data) {
+      return '<p>Belum ada data sebelumnya.</p>';
+    }
+
+    return Object.entries(fields).map(([key, label]) => `
+      <p>
+        <strong>${esc(label)}:</strong>
+        ${esc(data[key] ?? '-')}
+      </p>
+    `).join('');
+  }
+
+  return `
+    <section class="panel">
+      <h3>Data Sebelum Perubahan</h3>
+      ${renderSnapshot(log.old_data)}
+
+      <hr>
+
+      <h3>Data Sesudah Perubahan</h3>
+      ${renderSnapshot(log.new_data)}
+    </section>
+  `;
 }
 
 // ============================================
