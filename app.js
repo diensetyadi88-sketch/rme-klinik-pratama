@@ -11,10 +11,18 @@ const CLINIC_ID = 'a85e92b5-5b30-4df8-921a-b58162c94fc3';
 
 const { createClient } = supabase;
 
-const client = createClient(
+const client = supabase.createClient(
   SUPABASE_URL,
-  SUPABASE_PUBLISHABLE_KEY,
+  SUPABASE_ANON_KEY,
   {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true,
+      storage: window.localStorage
+    }
+  }
+);
     auth: {
       persistSession: true,
       autoRefreshToken: true,
