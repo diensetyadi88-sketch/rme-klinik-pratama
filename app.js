@@ -1,6 +1,6 @@
 
 // ============================================
-// RME KLINIK PRATAMA
+// PMB ADINDA
 // Versi: Modul Rekam Medis
 // ============================================
 
@@ -196,13 +196,6 @@ function renderMainLayout() {
   <button type="button" data-page="medical">
     Rekam Medis
   </button>
-    ${['admin', 'owner'].includes(
-    String(currentMembership.role).toLowerCase()
-  ) ? `
-    <button type="button" data-page="users">
-      Manajemen Pengguna
-    </button>
-  ` : ''}
 
   ${['admin', 'owner'].includes(
     String(currentMembership.role).toLowerCase()
@@ -341,42 +334,7 @@ function renderMainLayout() {
     </div>
   </section>
 </section>
-<section id="page-users" hidden>
-  <section class="panel">
-    <div class="top">
-      <h2>Manajemen Pengguna</h2>
 
-      <button type="button" id="refreshUsers">
-        Muat Ulang
-      </button>
-    </div>
-
-    <p class="muted">
-      Daftar pengguna yang terdaftar sebagai anggota klinik.
-    </p>
-
-    <div class="tablewrap">
-      <table>
-        <thead>
-          <tr>
-            <th>Nama Pengguna</th>
-            <th>User ID</th>
-            <th>Peran</th>
-            <th>Status</th>
-          </tr>
-        </thead>
-
-        <tbody id="userList">
-          <tr>
-            <td colspan="4">Memuat pengguna...</td>
-          </tr>
-        </tbody>
-      </table>
-    </div>
-
-    <p id="userMessage" class="muted"></p>
-  </section>
-</section>
     <section class="panel message">
       Versi ini masih memerlukan internet untuk login,
       membaca, dan menyimpan data.
@@ -391,13 +349,9 @@ function renderMainLayout() {
 
     showPage(page);
 
-   if (page === 'audit') {
-  await loadAudit();
-}
-
-if (page === 'users') {
-  await loadUsers();
-} 
+    if (page === 'audit') {
+      await loadAudit();
+    }
   };
 });
 
@@ -449,20 +403,10 @@ function showPage(page) {
     page !== 'medical';
 
   const auditPage = document.querySelector('#page-audit');
-  const usersPage = document.querySelector('#page-users');
 
-  if (usersPage) {
-    usersPage.hidden = page !== 'users';
-  }
   if (auditPage) {
     auditPage.hidden = page !== 'audit';
   }
-  const refreshUsersButton =
-  document.querySelector('#refreshUsers');
-
-if (refreshUsersButton) {
-  refreshUsersButton.onclick = loadUsers;
-}
 }
 // ============================================
 // DATA PASIEN
@@ -946,77 +890,6 @@ async function loadEncounterHistory(patientId) {
       renderEncounterForm(record);
     };
   });
-}
-
-// ============================================
-// MANAJEMEN PENGGUNA
-// KHUSUS ADMIN DAN OWNER
-// ============================================
-
-async function loadUsers() {
-  const list = document.querySelector('#userList');
-
-  if (!list) return;
-
-  const role = String(currentMembership?.role || '')
-    .toLowerCase();
-
-  if (!['admin', 'owner'].includes(role)) {
-    list.innerHTML = `
-      <tr>
-        <td colspan="4">Anda tidak memiliki akses.</td>
-      </tr>
-    `;
-    return;
-  }
-
-  list.innerHTML = `
-    <tr>
-      <td colspan="4">Memuat daftar pengguna...</td>
-    </tr>
-  `;
-
-  const { data, error } = await client
-    .from('clinic_members')
-    .select('user_id,full_name,role,active')
-    .eq('clinic_id', CLINIC_ID)
-    .order('full_name', { ascending: true });
-
-  if (error) {
-    list.innerHTML = `
-      <tr>
-        <td colspan="4">${esc(error.message)}</td>
-      </tr>
-    `;
-    return;
-  }
-
-  if (!data || data.length === 0) {
-    list.innerHTML = `
-      <tr>
-        <td colspan="4">Belum ada anggota klinik.</td>
-      </tr>
-    `;
-    return;
-  }
-
-  list.innerHTML = data.map(member => `
-    <tr>
-      <td>${esc(member.full_name || 'Belum ada nama')}</td>
-      <td>${esc(member.user_id)}</td>
-      <td>${esc(member.role)}</td>
-      <td>
-        ${member.active
-          ? '<span>Aktif</span>'
-          : '<span>Nonaktif</span>'}
-      </td>
-    </tr>
-  `).join('');
-
-  showMessage(
-    'userMessage',
-    `${data.length} anggota klinik ditemukan.`
-  );
 }
 
 // ============================================
