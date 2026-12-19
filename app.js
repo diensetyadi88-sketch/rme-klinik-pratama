@@ -363,6 +363,7 @@ function renderMainLayout() {
             <th>User ID</th>
             <th>Peran</th>
             <th>Status</th>
+            <th>Aksi</th>
           </tr>
         </thead>
 
