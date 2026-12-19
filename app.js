@@ -288,13 +288,33 @@ function renderMainLayout() {
       </section>
     </section>
 
-    <section id="page-medical" hidden>
-     
-      <section id="encounterEditor"></section>
-      <section id="encounterHistory"></section>
-    </section>
-    
- <section id="page-audit" hidden>
+  <section id="page-medical" hidden>
+
+  <section class="panel">
+    <h2>Rekam Medis Pasien</h2>
+    <p class="muted">
+      Pilih pasien untuk membuat kunjungan baru
+      atau melihat riwayat pemeriksaan.
+    </p>
+
+    <label>
+      Pilih pasien
+      <select id="medicalPatient">
+        <option value="">Memuat pasien...</option>
+      </select>
+    </label>
+
+    <button type="button" id="newEncounter">
+      + Buat Rekam Medis Baru
+    </button>
+  </section>
+
+  <section id="encounterEditor"></section>
+  <section id="encounterHistory"></section>
+
+</section>
+
+<section id="page-audit" hidden>
   <section class="panel">
     <div class="top">
       <h2>Riwayat Aktivitas Audit</h2>
@@ -314,24 +334,7 @@ function renderMainLayout() {
     </div>
   </section>
 </section>
-      <section class="panel">
-        <h2>Rekam Medis Pasien</h2>
-        <p class="muted">
-          Pilih pasien untuk membuat kunjungan baru
-          atau melihat riwayat pemeriksaan.
-        </p>
 
-        <label>
-          Pilih pasien
-          <select id="medicalPatient">
-            <option value="">Memuat pasien...</option>
-          </select>
-        </label>
-
-        <button type="button" id="newEncounter">
-          + Buat Rekam Medis Baru
-        </button>
-      </section>
     <section class="panel message">
       Versi ini masih memerlukan internet untuk login,
       membaca, dan menyimpan data.
