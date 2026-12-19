@@ -949,6 +949,77 @@ async function loadEncounterHistory(patientId) {
 }
 
 // ============================================
+// MANAJEMEN PENGGUNA
+// KHUSUS ADMIN DAN OWNER
+// ============================================
+
+async function loadUsers() {
+  const list = document.querySelector('#userList');
+
+  if (!list) return;
+
+  const role = String(currentMembership?.role || '')
+    .toLowerCase();
+
+  if (!['admin', 'owner'].includes(role)) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">Anda tidak memiliki akses.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  list.innerHTML = `
+    <tr>
+      <td colspan="4">Memuat daftar pengguna...</td>
+    </tr>
+  `;
+
+  const { data, error } = await client
+    .from('clinic_members')
+    .select('user_id,full_name,role,active')
+    .eq('clinic_id', CLINIC_ID)
+    .order('full_name', { ascending: true });
+
+  if (error) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">${esc(error.message)}</td>
+      </tr>
+    `;
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">Belum ada anggota klinik.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  list.innerHTML = data.map(member => `
+    <tr>
+      <td>${esc(member.full_name || 'Belum ada nama')}</td>
+      <td>${esc(member.user_id)}</td>
+      <td>${esc(member.role)}</td>
+      <td>
+        ${member.active
+          ? '<span>Aktif</span>'
+          : '<span>Nonaktif</span>'}
+      </td>
+    </tr>
+  `).join('');
+
+  showMessage(
+    'userMessage',
+    `${data.length} anggota klinik ditemukan.`
+  );
+}
+
+// ============================================
 // RIWAYAT AKTIVITAS AUDIT
 // KHUSUS ADMIN DAN OWNER
 // ============================================
