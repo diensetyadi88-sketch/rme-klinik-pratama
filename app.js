@@ -366,10 +366,6 @@ async function loadPatients() {
         <p>${esc(error.message)}</p>
         <button onclick="loadPatients()">Coba Lagi</button>
       </section>
-    `;
-  }
-}      
-</section>
 
 // ============================================
 // TAMPILKAN DAFTAR PASIEN
@@ -453,8 +449,8 @@ function renderPatientRows(keyword = '') {
       <td>${index + 1}</td>
       <td>${esc(patient.name)}</td>
       <td>${esc(patient.nik || '-')}</td>
-      <td>${esc(patient.gender || '-')}</td>
-      <td>${esc(patient.birth_date || '-')}</td>
+      <td>${esc(patient.sex || '-')}</td>
+      <td>${esc(patient.dob || '-')}</td>
       <td>
         <button
           type="button"
@@ -589,46 +585,59 @@ function renderPatientForm(patientId = null) {
       button.disabled = true;
       showMessage('patientFormMessage', 'Menyimpan data...');
 
-      const payload = {
-        clinic_id: CLINIC_ID,
-        name: values.name.trim(),
-        nik: values.nik.trim() || null,
-        gender: values.gender || null,
-        dob: values.birth_date || null,
-        phone: values.phone.trim() || null,
-        address: values.address.trim() || null
-      };
+  const payload = {
+    name: values.name.trim(),
+    nik: values.nik.trim() || null,
+    sex: values.gender || null,
+    dob: values.birth_date || null,
+    phone: values.phone.trim() || null,
+    address: values.address.trim() || null,
+    updated_at: new Date().toISOString()
+    };
+
 
       try {
         let result;
 
-        if (patient) {
-          result = await client
-            .from('patients')
-            .update(payload)
-            .eq('id', patient.id)
-            .eq('clinic_id', CLINIC_ID);
-        } else {
-          result = await client
-            .from('patients')
-            .insert(payload);
-        }
+       
+try {
+  let result;
 
-        if (result.error) throw result.error;
+  if (patient) {
+    // UPDATE PASIEN
+    result = await client
+      .from('patients')
+      .update(payload)
+      .eq('id', patient.id)
+      .eq('clinic_id', CLINIC_ID);
 
-        alert('Data pasien berhasil disimpan.');
-        await loadPatients();
+  } else {
+    // TAMBAH PASIEN BARU
+    result = await client
+      .from('patients')
+      .insert({
+        ...payload,
+        clinic_id: CLINIC_ID,
+        mrn: generateMRN(),
+        created_by: currentUser.id
+      });
+  }
 
-      } catch (error) {
-        console.error('Save patient error:', error);
-        showMessage(
-          'patientFormMessage',
-          'Gagal menyimpan: ' + error.message
-        );
-      } finally {
-        button.disabled = false;
-      }
-    };
+  if (result.error) throw result.error;
+
+  alert('Data pasien berhasil disimpan.');
+  await loadPatients();
+
+} catch (error) {
+  console.error('Save patient error:', error);
+
+  showMessage(
+    'patientFormMessage',
+    'Gagal menyimpan: ' + error.message
+  );
+
+} finally {
+  button.disabled = false;
 }
 
 // ============================================
@@ -654,8 +663,8 @@ function showPatientDetail(patientId) {
 
       <p><strong>Nama:</strong> ${esc(patient.name)}</p>
       <p><strong>NIK:</strong> ${esc(patient.nik || '-')}</p>
-      <p><strong>Jenis Kelamin:</strong> ${esc(patient.gender || '-')}</p>
-      <p><strong>Tanggal Lahir:</strong> ${esc(patient.birth_date || '-')}</p>
+      <p><strong>Jenis Kelamin:</strong> ${esc(patient.sex || '-')}</p>
+      <p><strong>Tanggal Lahir:</strong> ${esc(patient.dob || '-')}</p>
       <p><strong>Telepon:</strong> ${esc(patient.phone || '-')}</p>
       <p><strong>Alamat:</strong> ${esc(patient.address || '-')}</p>
 
