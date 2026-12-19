@@ -196,6 +196,13 @@ function renderMainLayout() {
   <button type="button" data-page="medical">
     Rekam Medis
   </button>
+    ${['admin', 'owner'].includes(
+    String(currentMembership.role).toLowerCase()
+  ) ? `
+    <button type="button" data-page="users">
+      Manajemen Pengguna
+    </button>
+  ` : ''}
 
   ${['admin', 'owner'].includes(
     String(currentMembership.role).toLowerCase()
