@@ -391,9 +391,13 @@ function renderMainLayout() {
 
     showPage(page);
 
-    if (page === 'audit') {
-      await loadAudit();
-    }
+   if (page === 'audit') {
+  await loadAudit();
+}
+
+if (page === 'users') {
+  await loadUsers();
+} 
   };
 });
 
@@ -445,10 +449,20 @@ function showPage(page) {
     page !== 'medical';
 
   const auditPage = document.querySelector('#page-audit');
+  const usersPage = document.querySelector('#page-users');
 
+  if (usersPage) {
+    usersPage.hidden = page !== 'users';
+  }
   if (auditPage) {
     auditPage.hidden = page !== 'audit';
   }
+  const refreshUsersButton =
+  document.querySelector('#refreshUsers');
+
+if (refreshUsersButton) {
+  refreshUsersButton.onclick = loadUsers;
+}
 }
 // ============================================
 // DATA PASIEN
