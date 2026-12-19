@@ -289,7 +289,12 @@ function renderMainLayout() {
     </section>
 
     <section id="page-medical" hidden>
-    <section id="page-audit" hidden>
+     
+      <section id="encounterEditor"></section>
+      <section id="encounterHistory"></section>
+    </section>
+    
+ <section id="page-audit" hidden>
   <section class="panel">
     <div class="top">
       <h2>Riwayat Aktivitas Audit</h2>
@@ -327,11 +332,6 @@ function renderMainLayout() {
           + Buat Rekam Medis Baru
         </button>
       </section>
-
-      <section id="encounterEditor"></section>
-      <section id="encounterHistory"></section>
-    </section>
-
     <section class="panel message">
       Versi ini masih memerlukan internet untuk login,
       membaca, dan menyimpan data.
