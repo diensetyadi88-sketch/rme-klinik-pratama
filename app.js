@@ -594,7 +594,7 @@ function renderPatientForm(patientId = null) {
         name: values.name.trim(),
         nik: values.nik.trim() || null,
         gender: values.gender || null,
-        birth_date: values.birth_date || null,
+        dob: values.birth_date || null,
         phone: values.phone.trim() || null,
         address: values.address.trim() || null
       };
