@@ -1,7 +1,7 @@
 // Konfigurasi browser: URL project tanpa akhiran /rest/v1/
 const SUPABASE_URL='https://jatyhmssmwtegqcglbrk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY='sb_publishable_RuxkiQJwhamKD26smjaEMA_zvuaW3yz';
-const CLINIC_ID='e8569e2b-5b30-4df8-921a-b58162c94fc3';
+const CLINIC_ID='a85e92b5-5b30-4df8-921a-b58162c94fc3';
 const {createClient}=supabase;
 const client=createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,{auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});
 const app=document.querySelector('#app'), statusEl=document.querySelector('#status'), msg=document.querySelector('#message');
