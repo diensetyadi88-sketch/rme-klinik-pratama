@@ -145,7 +145,7 @@ async function dashboard() {
 
   const { data: membership, error } = await client
     .from('clinic_members')
-    .select('role,full_name,active')
+    .select('user_id,clinic_id,role,full_name,active')
     .eq('clinic_id', CLINIC_ID)
     .eq('user_id', user.id)
     .maybeSingle();
