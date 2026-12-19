@@ -369,7 +369,7 @@ function renderMainLayout() {
 
         <tbody id="userList">
           <tr>
-            <td colspan="4">Memuat pengguna...</td>
+            <td colspan="5">Memuat pengguna...</td>
           </tr>
         </tbody>
       </table>
@@ -965,7 +965,7 @@ async function loadUsers() {
   if (!['admin', 'owner'].includes(role)) {
     list.innerHTML = `
       <tr>
-        <td colspan="4">Anda tidak memiliki akses.</td>
+        <td colspan="5">Anda tidak memiliki akses.</td>
       </tr>
     `;
     return;
@@ -973,7 +973,7 @@ async function loadUsers() {
 
   list.innerHTML = `
     <tr>
-      <td colspan="4">Memuat daftar pengguna...</td>
+      <td colspan="5">Memuat daftar pengguna...</td>
     </tr>
   `;
 
@@ -986,7 +986,7 @@ async function loadUsers() {
   if (error) {
     list.innerHTML = `
       <tr>
-        <td colspan="4">${esc(error.message)}</td>
+        <td colspan="5">${esc(error.message)}</td>
       </tr>
     `;
     return;
@@ -995,7 +995,7 @@ async function loadUsers() {
   if (!data || data.length === 0) {
     list.innerHTML = `
       <tr>
-        <td colspan="4">Belum ada anggota klinik.</td>
+        <td colspan="5">Belum ada anggota klinik.</td>
       </tr>
     `;
     return;
