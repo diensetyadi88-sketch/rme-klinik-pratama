@@ -1,19 +1,18 @@
 
 // ============================================
 // RME KLINIK PRATAMA
-// Versi: Modul Rekam Medis
+// KONFIGURASI SUPABASE
 // ============================================
 
-// Konfigurasi Supabase
 const SUPABASE_URL = 'https://jatyhmssmwtegqcglbrk.supabase.co';
-const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_RuxkiQJwhamKD26smjaEMA_zvuaW3yz';
-const CLINIC_ID = 'a85e92b5-5b30-4df8-921a-b58162c94fc3';
 
-const { createClient } = supabase;
+const SUPABASE_PUBLISHABLE_KEY = 'ISI_DENGAN_PUBLISHABLE_KEY_ANDA';
+
+const CLINIC_ID = 'a85e92b5-5b30-4df8-921a-b58162c94fc3';
 
 const client = supabase.createClient(
   SUPABASE_URL,
-  SUPABASE_ANON_KEY,
+  SUPABASE_PUBLISHABLE_KEY,
   {
     auth: {
       persistSession: true,
@@ -23,6 +22,7 @@ const client = supabase.createClient(
     }
   }
 );
+
     auth: {
       persistSession: true,
       autoRefreshToken: true,
@@ -186,6 +186,13 @@ if (error || !membership || !membership.active) {
     </section>
   `;
   return;
+  currentMembership = membership;
+
+setStatus(`Terhubung · ${membership.role}`);
+
+renderMainLayout();
+
+await loadPatients();
 }
 
 // ============================================
@@ -976,8 +983,6 @@ async function loadEncounterHistory(patientId) {
 // ============================================
 
 async function loadUsers() {
- 
-async function loadUsers() {
   const list = document.querySelector('#userList');
   if (!list) return;
 
@@ -1243,10 +1248,12 @@ async function loadAudit() {
       .eq('clinic_id', CLINIC_ID)
       .in('id', patientIds);
 
-    if (!result.error) {
-      patients = result.data || [];
+       if (!result.error) {
+      members = result.data || [];
     }
   }
+
+  list.innerHTML = auditCache.map(log => {
 
   if (userIds.length) {
     const result = await client
@@ -1261,10 +1268,7 @@ async function loadAudit() {
     list.innerHTML = auditCache.map(log => `
   <div class="audit-item">
     <strong>${log.action || '-'}</strong>
-    <p>Pengguna: ${log.user_name || '-'}</p>
-    <p>Aktivitas: ${log.description || '-'}</p>
-    <small>${log.created_at
-      ? new Date(log.created_at).toLocaleString('id-ID')
+          ? new Date(log.created_at).toLocaleString('id-ID')
       : '-'}</small>
   </div>
 `).join('');
