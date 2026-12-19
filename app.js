@@ -12,7 +12,23 @@ async function dashboard(){
  const {data:{user}}=await client.auth.getUser(); if(!user){loginView();return}
  document.querySelector('#logout').hidden=false;statusEl.textContent='Login aktif · memeriksa akses klinik';
  const {data:membership,error:me}=await client.from('clinic_members').select('role,full_name,active').eq('clinic_id',CLINIC_ID).eq('user_id',user.id).maybeSingle();
- if(me||!membership||!membership.active){app.innerHTML=`<section class="panel"><h1>Akses klinik belum tersedia</h1><p>Akun berhasil login, tetapi keanggotaan klinik belum ditemukan atau tidak aktif. Hubungi admin untuk memeriksa clinic_members.</p><p class="muted">${esc(me?.message||'Tidak ada keanggotaan aktif.')}</p></section>`;return}
+ if(me||!membership||!membership.active){
+  app.innerHTML = `
+    <section class="panel">
+      <h1>Pemeriksaan Akses Klinik</h1>
+      <p>User ID aplikasi:</p>
+      <pre>${esc(user.id)}</pre>
+      <p>Clinic ID aplikasi:</p>
+      <pre>${esc(CLINIC_ID)}</pre>
+      <p>Pesan error:</p>
+      <pre>${esc(me?.message || 'Tidak ada error')}</pre>
+      <p>Data membership:</p>
+      <pre>${esc(JSON.stringify(membership))}</pre>
+      <p>Status:</p>
+      <pre>${esc(String(membership?.active))}</pre>
+    </section>`;
+  return;
+}
  statusEl.textContent=`Terhubung · ${membership.role}`;
  app.innerHTML=`<div class="top"><div><h1>Dashboard Klinik</h1><p class="muted">Masuk sebagai ${esc(membership.full_name||user.email)} · ${esc(membership.role)}</p></div><button class="secondary" id="refresh">Muat ulang</button></div>
  <section class="panel"><h2>Tambah pasien</h2><form id="patientForm"><div class="grid"><label>Nomor RM<input name="mrn" placeholder="Contoh RM-0001" required></label><label>Nama lengkap<input name="name" required></label><label>NIK<input name="nik" maxlength="16"></label><label>Tanggal lahir<input name="dob" type="date"></label><label>Jenis kelamin<select name="sex"><option value="">Pilih</option><option>Laki-laki</option><option>Perempuan</option></select></label><label>Nomor HP<input name="phone"></label></div><label>Alamat<input name="address"></label><button>Simpan pasien online</button></form><p id="formMsg" class="muted"></p></section>
