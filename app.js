@@ -1,22 +1,24 @@
+
 // ============================================
 // RME KLINIK PRATAMA
 // Versi: Modul Rekam Medis
 // ============================================
 
-// KONFIGURASI SUPABASE
+// Konfigurasi Supabase
 const SUPABASE_URL = 'https://jatyhmssmwtegqcglbrk.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_RuxkiQJwhamKD26smjaEMA_zvuaW3yz';
 const CLINIC_ID = 'a85e92b5-5b30-4df8-921a-b58162c94fc3';
 
-const client = supabase.createClient(
+const { createClient } = supabase;
+
+const client = createClient(
   SUPABASE_URL,
   SUPABASE_PUBLISHABLE_KEY,
   {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: true,
-      storage: window.localStorage
+      detectSessionInUrl: true
     }
   }
 );
@@ -73,14 +75,12 @@ function setStatus(message) {
 // ============================================
 
 function loginView() {
-  if (!app) return;
-
   app.innerHTML = `
     <section class="panel">
       <h1>Masuk Admin Klinik</h1>
       <p>Gunakan email dan password akun Supabase.</p>
 
-      <form id="loginForm" method="post">
+      <form id="loginForm">
         <label>
           Email
           <input name="email" type="email"
@@ -104,30 +104,23 @@ function loginView() {
     async event => {
       event.preventDefault();
 
-      const formElement = event.currentTarget;
-      const credentials = Object.fromEntries(
-        new FormData(formElement)
+      const form = Object.fromEntries(
+        new FormData(event.target)
       );
 
-      const button = formElement.querySelector('button');
+      const button = event.target.querySelector('button');
       button.disabled = true;
-      showMessage('loginMessage', 'Memeriksa akun...');
 
-      try {
-        const { error } = await client.auth.signInWithPassword({
-          email: credentials.email,
-          password: credentials.password
-        });
+      const { error } = await client.auth.signInWithPassword(form);
 
-        if (error) throw error;
+      button.disabled = false;
 
-        await dashboard();
-      } catch (error) {
-        showMessage('loginMessage', error.message || 'Login gagal.');
-      } finally {
-        button.disabled = false;
-        formElement.reset();
+      if (error) {
+        showMessage('loginMessage', error.message);
+        return;
       }
+
+      await dashboard();
     };
 }
 
@@ -136,1219 +129,1186 @@ function loginView() {
 // ============================================
 
 async function dashboard() {
-  try {
-    const {
-      data: { user },
-      error: userError
-    } = await client.auth.getUser();
+  const { data: { user }, error: userError } =
+    await client.auth.getUser();
 
-    if (userError || !user) {
-      currentUser = null;
-      currentMembership = null;
-      loginView();
-      return;
-    }
+  if (userError || !user) {
+    loginView();
+    return;
+  }
 
-    currentUser = user;
+  currentUser = user;
 
-    if (logoutBtn) logoutBtn.hidden = false;
-    setStatus('Login aktif · memeriksa akses klinik');
+  if (logoutBtn) logoutBtn.hidden = false;
 
-    const { data: membership, error } = await client
-      .from('clinic_members')
-      .select('user_id,clinic_id,role,full_name,active')
-      .eq('clinic_id', CLINIC_ID)
-      .eq('user_id', user.id)
-      .maybeSingle();
+  setStatus('Login aktif · memeriksa akses klinik');
 
-    if (error || !membership || !membership.active) {
-      currentMembership = null;
+  const { data: membership, error } = await client
+    .from('clinic_members')
+    .select('role,full_name,active')
+    .eq('clinic_id', CLINIC_ID)
+    .eq('user_id', user.id)
+    .maybeSingle();
 
-      app.innerHTML = `
-        <section class="panel">
-          <h1>Akses Klinik Belum Tersedia</h1>
-          <p>Akun berhasil login, tetapi keanggotaan klinik belum ditemukan atau tidak aktif.</p>
-          <p><strong>User ID:</strong> ${esc(user.id)}</p>
-          <p><strong>Clinic ID:</strong> ${esc(CLINIC_ID)}</p>
-          <p><strong>Hasil:</strong> ${membership ? 'Keanggotaan ditemukan tetapi tidak aktif.' : 'Keanggotaan tidak ditemukan.'}</p>
-          <p><strong>Pesan Supabase:</strong> ${esc(error?.message || 'Tidak ada error Supabase.')}</p>
-        </section>
-      `;
-      setStatus('Akses klinik belum tersedia');
-      return;
-    }
-       // Simpan data keanggotaan pengguna
-    currentMembership = membership;
-
-    setStatus(
-      `Login: ${membership.full_name || user.email} | Peran: ${membership.role}`
-    );
-
-    renderMainLayout();
-    await loadPatients();
-
-  } catch (error) {
-    console.error('Dashboard error:', error);
-
+  if (error || !membership || !membership.active) {
     app.innerHTML = `
       <section class="panel">
-        <h2>Terjadi Kesalahan</h2>
-        <p>${esc(error.message)}</p>
-        <button onclick="dashboard()">Coba Lagi</button>
+        <h1>Akses Klinik Belum Tersedia</h1>
+        <p>${esc(error?.message || 'Tidak ada keanggotaan klinik aktif.')}</p>
       </section>
     `;
+    return;
   }
+
+  currentMembership = membership;
+  setStatus(`Terhubung · ${membership.role}`);
+
+  renderMainLayout();
+  await loadPatients();
 }
 
 // ============================================
-// LAYOUT UTAMA
+// TAMPILAN MENU
 // ============================================
 
 function renderMainLayout() {
-  if (!app) return;
-
-  const role = currentMembership?.role || 'user';
-
   app.innerHTML = `
-    <div class="app-layout">
+    <div class="top">
+      <div>
+        <h1>Dashboard Klinik</h1>
+        <p class="muted">
+          Masuk sebagai
+          ${esc(currentMembership.full_name || currentUser.email)}
+          · ${esc(currentMembership.role)}
+        </p>
+      </div>
 
-      <header class="app-header">
-        <div>
-          <h1>RME Klinik Pratama</h1>
-          <p>
-            ${esc(currentMembership?.full_name || currentUser?.email || '')}
-            · ${esc(role)}
-          </p>
+      <button class="secondary" id="refresh">
+        Muat ulang
+      </button>
+    </div>
+
+    <nav class="top" aria-label="Menu utama">
+  <button type="button" data-page="patients">
+    Data Pasien
+  </button>
+
+  <button type="button" data-page="medical">
+    Rekam Medis
+  </button>
+    ${['admin', 'owner'].includes(
+    String(currentMembership.role).toLowerCase()
+  ) ? `
+    <button type="button" data-page="users">
+      Manajemen Pengguna
+    </button>
+  ` : ''}
+
+  ${['admin', 'owner'].includes(
+    String(currentMembership.role).toLowerCase()
+  ) ? `
+    <button type="button" data-page="audit">
+      Audit Aktivitas
+    </button>
+  ` : ''}
+</nav>
+    <section id="page-patients">
+      <section class="panel">
+        <h2>Tambah Pasien</h2>
+
+        <form id="patientForm">
+          <div class="grid">
+            <label>
+              Nomor RM
+              <input name="mrn" placeholder="Contoh RM-0001" required>
+            </label>
+
+            <label>
+              Nama lengkap
+              <input name="name" required>
+            </label>
+
+            <label>
+              NIK
+              <input name="nik" maxlength="16">
+            </label>
+
+            <label>
+              Tanggal lahir
+              <input name="dob" type="date">
+            </label>
+
+            <label>
+              Jenis kelamin
+              <select name="sex">
+                <option value="">Pilih</option>
+                <option value="Laki-laki">Laki-laki</option>
+                <option value="Perempuan">Perempuan</option>
+              </select>
+            </label>
+
+            <label>
+              Nomor HP
+              <input name="phone">
+            </label>
+          </div>
+
+          <label>
+            Alamat
+            <input name="address">
+          </label>
+
+          <button type="submit">Simpan Pasien</button>
+        </form>
+
+        <p id="patientMessage" class="muted"></p>
+      </section>
+
+      <section class="panel">
+        <div class="top">
+          <h2>Data Pasien</h2>
+          <span id="patientCount" class="muted"></span>
         </div>
 
-        <button id="logoutButton" type="button">
-          Keluar
-        </button>
-      </header>
+        <label>
+          Cari pasien
+          <input id="patientSearch"
+            placeholder="Cari nama atau nomor RM">
+        </label>
 
-      <nav class="main-nav">
-        <button data-page="patients" type="button">
-          Data Pasien
-        </button>
+        <div class="tablewrap">
+          <table>
+            <thead>
+              <tr>
+                <th>No. RM</th>
+                <th>Nama</th>
+                <th>Tanggal lahir</th>
+                <th>HP</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="patients">
+              <tr><td colspan="5">Memuat...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </section>
 
-        <button data-page="encounters" type="button">
-          Rekam Medis
-        </button>
+  <section id="page-medical" hidden>
 
-        ${
-          ['admin', 'owner'].includes(role)
-            ? `
-              <button data-page="users" type="button">
-                Manajemen Pengguna
-              </button>
+  <section class="panel">
+    <h2>Rekam Medis Pasien</h2>
+    <p class="muted">
+      Pilih pasien untuk membuat kunjungan baru
+      atau melihat riwayat pemeriksaan.
+    </p>
 
-              <button data-page="audit" type="button">
-                Audit Aktivitas
-              </button>
-            `
-            : ''
-        }
-      </nav>
+    <label>
+      Pilih pasien
+      <select id="medicalPatient">
+        <option value="">Memuat pasien...</option>
+      </select>
+    </label>
 
-      <main id="pageContent">
-        <section class="panel">
-          <h2>Selamat Datang</h2>
-          <p>Silakan pilih menu untuk memulai.</p>
-        </section>
-      </main>
+    <button type="button" id="newEncounter">
+      + Buat Rekam Medis Baru
+    </button>
+  </section>
 
+  <section id="encounterEditor"></section>
+  <section id="encounterHistory"></section>
+
+</section>
+
+<section id="page-audit" hidden>
+  <section class="panel">
+    <div class="top">
+      <h2>Riwayat Aktivitas Audit</h2>
+
+      <button type="button" id="refreshAudit">
+        Muat Ulang Audit
+      </button>
     </div>
+
+    <p class="muted">
+      Riwayat pembuatan dan perubahan rekam medis.
+      Hanya Admin dan Owner yang dapat melihat halaman ini.
+    </p>
+
+    <div id="auditList">
+      Memuat riwayat audit...
+    </div>
+  </section>
+</section>
+<section id="page-users" hidden>
+  <section class="panel">
+    <div class="top">
+      <h2>Manajemen Pengguna</h2>
+
+      <button type="button" id="refreshUsers">
+        Muat Ulang
+      </button>
+    </div>
+
+    <p class="muted">
+      Daftar pengguna yang terdaftar sebagai anggota klinik.
+    </p>
+
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Nama Pengguna</th>
+            <th>User ID</th>
+            <th>Peran</th>
+            <th>Status</th>
+          </tr>
+        </thead>
+
+        <tbody id="userList">
+          <tr>
+            <td colspan="4">Memuat pengguna...</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p id="userMessage" class="muted"></p>
+  </section>
+</section>
+    <section class="panel message">
+      Versi ini masih memerlukan internet untuk login,
+      membaca, dan menyimpan data.
+      Mode offline dan antrean sinkronisasi belum aktif.
+      Gunakan data pasien fiktif selama pengujian.
+    </section>
   `;
 
-  document.querySelector('#logoutButton').onclick = logout;
+ document.querySelectorAll('[data-page]').forEach(button => {
+  button.onclick = async () => {
+    const page = button.dataset.page;
 
-  document.querySelectorAll('[data-page]').forEach(button => {
-    button.addEventListener('click', () => {
-      openPage(button.dataset.page);
-    });
-  });
+    showPage(page);
+
+   if (page === 'audit') {
+  await loadAudit();
 }
 
-// ============================================
-// NAVIGASI HALAMAN
-// ============================================
+if (page === 'users') {
+  await loadUsers();
+} 
+  };
+});
 
-async function openPage(page) {
-  const role = currentMembership?.role || 'user';
+const refreshAuditButton =
+  document.querySelector('#refreshAudit');
 
-  if (page === 'patients') {
+if (refreshAuditButton) {
+  refreshAuditButton.onclick = loadAudit;
+}
+
+  document.querySelector('#refresh').onclick = async () => {
     await loadPatients();
-    return;
-  }
+    showMessage('patientMessage', 'Data diperbarui.');
+  };
 
-  if (page === 'encounters') {
-    renderEncountersPage();
-    return;
-  }
+  document.querySelector('#patientForm').onsubmit =
+    savePatient;
 
-  if (page === 'users') {
-    if (!['admin', 'owner'].includes(role)) {
-      alert('Anda tidak memiliki akses.');
+  document.querySelector('#patientSearch').oninput =
+    renderPatients;
+
+  document.querySelector('#medicalPatient').onchange =
+    async event => {
+      activePatientId = event.target.value || null;
+      document.querySelector('#encounterEditor').innerHTML = '';
+
+      if (activePatientId) {
+        await loadEncounterHistory(activePatientId);
+      } else {
+        document.querySelector('#encounterHistory').innerHTML = '';
+      }
+    };
+
+  document.querySelector('#newEncounter').onclick = () => {
+    if (!activePatientId) {
+      alert('Silakan pilih pasien terlebih dahulu.');
       return;
     }
 
-    await loadUsers();
-    return;
-  }
-
-  if (page === 'audit') {
-    if (!['admin', 'owner'].includes(role)) {
-      alert('Anda tidak memiliki akses.');
-      return;
-    }
-
-    await loadAudit();
-    return;
-  }
+    renderEncounterForm();
+  };
 }
 
-// ============================================
-// LOGOUT
-// ============================================
+function showPage(page) {
+  document.querySelector('#page-patients').hidden =
+    page !== 'patients';
 
-async function logout() {
-  const { error } = await client.auth.signOut();
+  document.querySelector('#page-medical').hidden =
+    page !== 'medical';
 
-  if (error) {
-    alert('Gagal keluar: ' + error.message);
-    return;
+  const auditPage = document.querySelector('#page-audit');
+  const usersPage = document.querySelector('#page-users');
+
+  if (usersPage) {
+    usersPage.hidden = page !== 'users';
   }
+  if (auditPage) {
+    auditPage.hidden = page !== 'audit';
+  }
+  const refreshUsersButton =
+  document.querySelector('#refreshUsers');
 
-  currentUser = null;
-  currentMembership = null;
-  patientCache = [];
-  activePatientId = null;
-
-  if (logoutBtn) logoutBtn.hidden = true;
-
-  setStatus('Belum login');
-  loginView();
+if (refreshUsersButton) {
+  refreshUsersButton.onclick = loadUsers;
+}
 }
 // ============================================
-// MANAJEMEN DATA PASIEN
+// DATA PASIEN
 // ============================================
 
 async function loadPatients() {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
+  const body = document.querySelector('#patients');
+  if (!body) return;
 
-  page.innerHTML = `
-    <section class="panel">
-      <h2>Data Pasien</h2>
-      <p>Memuat data pasien...</p>
-    </section>
-  `;
+  body.innerHTML =
+    '<tr><td colspan="5">Memuat data...</td></tr>';
 
-  try {
-    const { data, error } = await client
-      .from('patients')
-      .select('*')
-      .eq('clinic_id', CLINIC_ID)
-      .order('created_at', { ascending: false });
+  const { data, error } = await client
+    .from('patients')
+    .select('id,mrn,name,dob,phone')
+    .eq('clinic_id', CLINIC_ID)
+    .order('created_at', { ascending: false })
+    .limit(100);
 
-    if (error) throw error;
-
-    patientCache = data || [];
-    renderPatients();
-
-  } catch (error) {
-    console.error('Load patients error:', error);
-
-    page.innerHTML = `
-      <section class="panel">
-        <h2>Data Pasien</h2>
-        <p>Gagal memuat data pasien.</p>
-        <p>${esc(error.message)}</p>
-        <button onclick="loadPatients()">Coba Lagi</button>
-      </section>
-
-// ============================================
-// TAMPILKAN DAFTAR PASIEN
-// ============================================
-
-function renderPatients() {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  page.innerHTML = `
-    <section class="panel">
-      <div class="section-header">
-        <h2>Data Pasien</h2>
-        <button id="addPatientButton" type="button">
-          + Tambah Pasien
-        </button>
-      </div>
-
-      <input
-        id="patientSearch"
-        type="search"
-        placeholder="Cari nama atau NIK pasien..."
-      >
-
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>No.</th>
-              <th>Nama Pasien</th>
-              <th>NIK</th>
-              <th>Jenis Kelamin</th>
-              <th>Tanggal Lahir</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-
-          <tbody id="patientList"></tbody>
-        </table>
-      </div>
-    </section>
-  `;
-
-  document.querySelector('#addPatientButton').onclick =
-    () => renderPatientForm();
-
-  document.querySelector('#patientSearch').oninput =
-    event => renderPatientRows(event.target.value);
-
-  renderPatientRows();
-}
-
-// ============================================
-// TAMPILKAN BARIS PASIEN
-// ============================================
-
-function renderPatientRows(keyword = '') {
-  const list = document.querySelector('#patientList');
-  if (!list) return;
-
-  const search = keyword.trim().toLowerCase();
-
-  const filtered = patientCache.filter(patient => {
-    return (
-      String(patient.name || '').toLowerCase().includes(search) ||
-      String(patient.nik || '').toLowerCase().includes(search)
-    );
-  });
-
-  if (!filtered.length) {
-    list.innerHTML = `
-      <tr>
-        <td colspan="6">Data pasien tidak ditemukan.</td>
-      </tr>
-    `;
+  if (error) {
+    body.innerHTML =
+      `<tr><td colspan="5">${esc(error.message)}</td></tr>`;
     return;
   }
 
-  list.innerHTML = filtered.map((patient, index) => `
-    <tr>
-      <td>${index + 1}</td>
-      <td>${esc(patient.name)}</td>
-      <td>${esc(patient.nik || '-')}</td>
-      <td>${esc(patient.sex || '-')}</td>
-      <td>${esc(patient.dob || '-')}</td>
-      <td>
-        <button
-          type="button"
-          data-edit-patient="${esc(patient.id)}">
-          Edit
-        </button>
+  patientCache = data || [];
 
-        <button
-          type="button"
-          data-open-patient="${esc(patient.id)}">
-          Detail
+  document.querySelector('#patientCount').textContent =
+    `${patientCache.length} pasien terbaru`;
+
+  renderPatients();
+  populateMedicalPatients();
+}
+
+function renderPatients() {
+  const body = document.querySelector('#patients');
+  if (!body) return;
+
+  const search = (
+    document.querySelector('#patientSearch')?.value || ''
+  ).toLowerCase();
+
+  const filtered = patientCache.filter(patient =>
+    String(patient.name || '').toLowerCase().includes(search) ||
+    String(patient.mrn || '').toLowerCase().includes(search)
+  );
+
+  body.innerHTML = filtered.map(patient => `
+    <tr>
+      <td>${esc(patient.mrn)}</td>
+      <td>${esc(patient.name)}</td>
+      <td>${esc(patient.dob)}</td>
+      <td>${esc(patient.phone)}</td>
+      <td>
+        <button type="button"
+          data-history="${esc(patient.id)}">
+          Riwayat
         </button>
       </td>
     </tr>
-  `).join('');
+  `).join('') ||
+    '<tr><td colspan="5">Pasien tidak ditemukan.</td></tr>';
 
-  list.querySelectorAll('[data-edit-patient]').forEach(button => {
+  body.querySelectorAll('[data-history]').forEach(button => {
     button.onclick = () => {
-      renderPatientForm(button.dataset.editPatient);
+      const patientId = button.dataset.history;
+      showPage('medical');
+
+      const select = document.querySelector('#medicalPatient');
+      select.value = patientId;
+      select.dispatchEvent(new Event('change'));
     };
   });
-
-  list.querySelectorAll('[data-open-patient]').forEach(button => {
-    button.onclick = () => {
-      showPatientDetail(button.dataset.openPatient);
-    };
-  });
 }
 
-// ============================================
-// FORM TAMBAH / EDIT PASIEN
-// ============================================
+function populateMedicalPatients() {
+  const select = document.querySelector('#medicalPatient');
+  if (!select) return;
 
-function renderPatientForm(patientId = null) {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
+  select.innerHTML =
+    '<option value="">-- Pilih pasien --</option>' +
+    patientCache.map(patient => `
+      <option value="${esc(patient.id)}">
+        ${esc(patient.mrn)} - ${esc(patient.name)}
+      </option>
+    `).join('');
 
-  const patient = patientId
-    ? patientCache.find(item => item.id === patientId)
-    : null;
-
-  if (patientId && !patient) {
-    alert('Data pasien tidak ditemukan.');
-    return;
+  if (activePatientId &&
+      patientCache.some(p => p.id === activePatientId)) {
+    select.value = activePatientId;
   }
-
-  page.innerHTML = `
-    <section class="panel">
-      <h2>${patient ? 'Edit Pasien' : 'Tambah Pasien'}</h2>
-
-      <form id="patientForm">
-        <label>
-          Nama Lengkap
-          <input
-            name="name"
-            type="text"
-            value="${esc(patient?.name || '')}"
-            required
-          >
-        </label>
-
-        <label>
-          NIK
-          <input
-            name="nik"
-            type="text"
-            maxlength="16"
-            value="${esc(patient?.nik || '')}"
-          >
-        </label>
-
-        <label>
-          Jenis Kelamin
-          <select name="gender">
-            <option value="">Pilih</option>
-            <option value="L" ${patient?.gender === 'L' ? 'selected' : ''}>
-              Laki-laki
-            </option>
-            <option value="P" ${patient?.gender === 'P' ? 'selected' : ''}>
-              Perempuan
-            </option>
-          </select>
-        </label>
-
-        <label>
-          Tanggal Lahir
-          <input
-            name="birth_date"
-            type="date"
-            value="${esc(patient?.birth_date || '')}"
-          >
-        </label>
-
-        <label>
-          Nomor Telepon
-          <input
-            name="phone"
-            type="tel"
-            value="${esc(patient?.phone || '')}"
-          >
-        </label>
-
-        <label>
-          Alamat
-          <textarea name="address">${esc(patient?.address || '')}</textarea>
-        </label>
-
-        <button type="submit">
-          Simpan
-        </button>
-
-        <button id="cancelPatientForm" type="button">
-          Batal
-        </button>
-
-        <p id="patientFormMessage" role="status"></p>
-      </form>
-    </section>
-  `;
-
-  document.querySelector('#cancelPatientForm').onclick =
-    () => renderPatients();
-
-  document.querySelector('#patientForm').onsubmit =
-    async event => {
-      event.preventDefault();
-
-      const form = event.currentTarget;
-      const button = form.querySelector('button[type="submit"]');
-      const values = Object.fromEntries(new FormData(form));
-
-      button.disabled = true;
-      showMessage('patientFormMessage', 'Menyimpan data...');
-
-  const payload = {
-    name: values.name.trim(),
-    nik: values.nik.trim() || null,
-    sex: values.gender || null,
-    dob: values.birth_date || null,
-    phone: values.phone.trim() || null,
-    address: values.address.trim() || null,
-    updated_at: new Date().toISOString()
-    };
-
-
-      try {
-        let result;
-
-       
-try {
-  let result;
-
-  if (patient) {
-    // UPDATE PASIEN
-    result = await client
-      .from('patients')
-      .update(payload)
-      .eq('id', patient.id)
-      .eq('clinic_id', CLINIC_ID);
-
-  } else {
-    // TAMBAH PASIEN BARU
-    result = await client
-      .from('patients')
-      .insert({
-        ...payload,
-        clinic_id: CLINIC_ID,
-        mrn: generateMRN(),
-        created_by: currentUser.id
-      });
-  }
-
-  if (result.error) throw result.error;
-
-  alert('Data pasien berhasil disimpan.');
-  await loadPatients();
-
-} catch (error) {
-  console.error('Save patient error:', error);
-
-  showMessage(
-    'patientFormMessage',
-    'Gagal menyimpan: ' + error.message
-  );
-
-} finally {
-  button.disabled = false;
 }
 
-// ============================================
-// DETAIL PASIEN
-// ============================================
+async function savePatient(event) {
+  event.preventDefault();
 
-function showPatientDetail(patientId) {
-  const patient = patientCache.find(item => item.id === patientId);
+  const form = event.target;
+  const button = form.querySelector('button');
+  const values = Object.fromEntries(new FormData(form));
 
-  if (!patient) {
-    alert('Data pasien tidak ditemukan.');
-    return;
-  }
+  button.disabled = true;
 
-  activePatientId = patient.id;
-
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  page.innerHTML = `
-    <section class="panel">
-      <h2>Detail Pasien</h2>
-
-      <p><strong>Nama:</strong> ${esc(patient.name)}</p>
-      <p><strong>NIK:</strong> ${esc(patient.nik || '-')}</p>
-      <p><strong>Jenis Kelamin:</strong> ${esc(patient.sex || '-')}</p>
-      <p><strong>Tanggal Lahir:</strong> ${esc(patient.dob || '-')}</p>
-      <p><strong>Telepon:</strong> ${esc(patient.phone || '-')}</p>
-      <p><strong>Alamat:</strong> ${esc(patient.address || '-')}</p>
-
-      <button id="editPatientDetail" type="button">
-        Edit Pasien
-      </button>
-
-      <button id="patientEncounters" type="button">
-        Lihat Rekam Medis
-      </button>
-
-      <button id="backPatientList" type="button">
-        Kembali
-      </button>
-    </section>
-  `;
-
-  document.querySelector('#editPatientDetail').onclick =
-    () => renderPatientForm(patient.id);
-
-  document.querySelector('#patientEncounters').onclick =
-    () => renderEncountersPage(patient.id);
-
-  document.querySelector('#backPatientList').onclick =
-    () => renderPatients();
-}
-
-// ============================================
-// MODUL REKAM MEDIS
-// ============================================
-
-async function renderEncountersPage(patientId = null) {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  if (patientId) activePatientId = patientId;
-
-  page.innerHTML = `
-    <section class="panel">
-      <div class="section-header">
-        <h2>Rekam Medis Pasien</h2>
-        <button id="addEncounterButton" type="button">
-          + Rekam Medis Baru
-        </button>
-      </div>
-
-      <div id="encounterList">Memuat rekam medis...</div>
-    </section>
-  `;
-
-  document.querySelector('#addEncounterButton').onclick =
-    () => renderEncounterForm();
-
-  await loadEncounters();
-}
-
-// ============================================
-// MEMUAT REKAM MEDIS
-// ============================================
-
-async function loadEncounters() {
-  const list = document.querySelector('#encounterList');
-  if (!list) return;
-
-  try {
-    let query = client
-      .from('encounters')
-      .select('*')
-      .eq('clinic_id', CLINIC_ID)
-      .order('created_at', { ascending: false });
-
-    if (activePatientId) {
-      query = query.eq('patient_id', activePatientId);
-    }
-
-    const { data, error } = await query;
-
-    if (error) throw error;
-
-    if (!data || !data.length) {
-      list.innerHTML = '<p>Belum ada rekam medis.</p>';
-      return;
-    }
-
-    list.innerHTML = `
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>Tanggal</th>
-              <th>Keluhan</th>
-              <th>Diagnosis</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${data.map(item => `
-              <tr>
-                <td>${esc(item.visit_date || '-')}</td>
-                <td>${esc(item.chief_complaint || '-')}</td>
-                <td>${esc(item.diagnosis || '-')}</td>
-                <td>
-                  <button
-                    type="button"
-                    data-detail-encounter="${esc(item.id)}">
-                    Detail
-                  </button>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-
-    list.querySelectorAll('[data-detail-encounter]').forEach(button => {
-      button.onclick = () => {
-        showEncounterDetail(button.dataset.detailEncounter, data);
-      };
+  const { error } = await client
+    .from('patients')
+    .insert({
+      ...values,
+      clinic_id: CLINIC_ID,
+      created_by: currentUser.id
     });
 
-  } catch (error) {
-    console.error('Load encounters error:', error);
-    list.innerHTML = `<p>Gagal memuat rekam medis: ${esc(error.message)}</p>`;
+  button.disabled = false;
+
+  if (error) {
+    showMessage('patientMessage', error.message);
+    return;
   }
+
+  form.reset();
+  showMessage('patientMessage', 'Pasien berhasil disimpan.');
+
+  await loadPatients();
 }
 
 // ============================================
 // FORM REKAM MEDIS
 // ============================================
 
-function renderEncounterForm() {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
+function renderEncounterForm(record = null) {
+  const patient = patientCache.find(
+    p => p.id === activePatientId
+  );
 
-  if (!activePatientId) {
-    alert('Pilih pasien terlebih dahulu.');
+  if (!patient) {
+    alert('Data pasien tidak ditemukan.');
     return;
   }
 
-  page.innerHTML = `
+  editingEncounterId = record?.id || null;
+
+  const editor = document.querySelector('#encounterEditor');
+
+  editor.innerHTML = `
     <section class="panel">
-      <h2>Rekam Medis Baru</h2>
+      <div class="top">
+        <h2>
+          ${record ? 'Perbarui Rekam Medis' : 'Rekam Medis Baru'}
+        </h2>
+        <button type="button" class="secondary" id="cancelEncounter">
+          Tutup
+        </button>
+      </div>
+
+      <p>
+        Pasien:
+        <strong>${esc(patient.name)}</strong>
+        · No. RM: ${esc(patient.mrn)}
+      </p>
 
       <form id="encounterForm">
+
         <label>
-          Tanggal Kunjungan
-          <input
-            type="date"
-            name="visit_date"
-            value="${localDate()}"
-            required
-          >
+          Tanggal kunjungan
+          <input type="date" name="visit_date"
+            value="${esc(record?.visit_date || localDate())}"
+            required>
+        </label>
+
+        <h3>Anamnesis</h3>
+
+        <label>
+          Keluhan utama
+          <textarea name="complaint" rows="3">${esc(record?.complaint)}</textarea>
         </label>
 
         <label>
-          Keluhan Utama
-          <textarea name="chief_complaint" required></textarea>
+          Riwayat penyakit sekarang
+          <textarea name="history_of_present_illness"
+            rows="3">${esc(record?.history_of_present_illness)}</textarea>
+        </label>
+
+        <h3>Tanda Vital</h3>
+
+        <div class="grid">
+          <label>
+            Tekanan darah (mmHg)
+            <input name="blood_pressure"
+              placeholder="120/80"
+              value="${esc(record?.blood_pressure)}">
+          </label>
+
+          <label>
+            Nadi (x/menit)
+            <input type="number" min="0" name="pulse"
+              value="${esc(record?.pulse)}">
+          </label>
+
+          <label>
+            Suhu (°C)
+            <input type="number" step="0.1" name="temperature"
+              value="${esc(record?.temperature)}">
+          </label>
+
+          <label>
+            Pernapasan (x/menit)
+            <input type="number" min="0" name="respiratory_rate"
+              value="${esc(record?.respiratory_rate)}">
+          </label>
+
+          <label>
+            Berat badan (kg)
+            <input type="number" step="0.1" min="0" name="weight"
+              value="${esc(record?.weight)}">
+          </label>
+
+          <label>
+            Tinggi badan (cm)
+            <input type="number" step="0.1" min="0" name="height"
+              value="${esc(record?.height)}">
+          </label>
+        </div>
+
+        <h3>Pemeriksaan dan Asesmen</h3>
+
+        <label>
+          Pemeriksaan fisik
+          <textarea name="physical_exam"
+            rows="3">${esc(record?.physical_exam)}</textarea>
         </label>
 
         <label>
-          Riwayat Penyakit
-          <textarea name="history"></textarea>
+          Diagnosis / asesmen
+          <textarea name="assessment"
+            rows="3">${esc(record?.assessment)}</textarea>
+        </label>
+
+        <h3>Rencana dan Perkembangan</h3>
+
+        <label>
+          Rencana tindakan keperawatan
+          <textarea name="plan"
+            rows="3">${esc(record?.plan)}</textarea>
         </label>
 
         <label>
-          Pemeriksaan Fisik
-          <textarea name="physical_exam"></textarea>
+          Catatan perkembangan pasien
+          <textarea name="progress_note"
+            rows="3">${esc(record?.progress_note)}</textarea>
         </label>
 
-        <label>
-          Tekanan Darah
-          <input name="blood_pressure" type="text">
-        </label>
+        <button type="submit">
+          ${record ? 'Simpan Perubahan' : 'Simpan Rekam Medis'}
+        </button>
 
-        <label>
-          Suhu Tubuh (°C)
-          <input name="temperature" type="number" step="0.1">
-        </label>
-
-        <label>
-          Diagnosis
-          <textarea name="diagnosis" required></textarea>
-        </label>
-
-        <label>
-          Tindakan
-          <textarea name="treatment"></textarea>
-        </label>
-
-        <label>
-          Resep / Obat
-          <textarea name="prescription"></textarea>
-        </label>
-
-        <label>
-          Catatan
-          <textarea name="notes"></textarea>
-        </label>
-
-        <button type="submit">Simpan Rekam Medis</button>
-        <button id="cancelEncounter" type="button">Batal</button>
-
-        <p id="encounterMessage"></p>
+        <p id="encounterMessage" class="muted"></p>
       </form>
     </section>
   `;
 
-  document.querySelector('#cancelEncounter').onclick =
-    () => renderEncountersPage();
+  document.querySelector('#cancelEncounter').onclick = () => {
+    editor.innerHTML = '';
+    editingEncounterId = null;
+  };
 
   document.querySelector('#encounterForm').onsubmit =
-    async event => {
-      event.preventDefault();
+    saveEncounter;
 
-      const form = event.currentTarget;
-      const button = form.querySelector('button[type="submit"]');
-      const values = Object.fromEntries(new FormData(form));
+  editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
 
-      button.disabled = true;
-      showMessage('encounterMessage', 'Menyimpan rekam medis...');
+// ============================================
+// SIMPAN / PERBARUI REKAM MEDIS
+// ============================================
 
-      const payload = {
+async function saveEncounter(event) {
+  event.preventDefault();
+
+  const form = event.target;
+  const button = form.querySelector('button[type="submit"]');
+  const values = Object.fromEntries(new FormData(form));
+
+  const payload = {
+    visit_date: values.visit_date,
+    complaint: values.complaint || null,
+    history_of_present_illness:
+      values.history_of_present_illness || null,
+    blood_pressure: values.blood_pressure || null,
+    pulse: numberOrNull(values.pulse),
+    temperature: numberOrNull(values.temperature),
+    respiratory_rate: numberOrNull(values.respiratory_rate),
+    weight: numberOrNull(values.weight),
+    height: numberOrNull(values.height),
+    physical_exam: values.physical_exam || null,
+    assessment: values.assessment || null,
+    plan: values.plan || null,
+    progress_note: values.progress_note || null
+  };
+
+  button.disabled = true;
+  showMessage('encounterMessage', 'Menyimpan...');
+
+  let result;
+
+  if (editingEncounterId) {
+    result = await client
+      .from('encounters')
+      .update(payload)
+      .eq('id', editingEncounterId)
+      .eq('clinic_id', CLINIC_ID);
+  } else {
+    result = await client
+      .from('encounters')
+      .insert({
+        ...payload,
         clinic_id: CLINIC_ID,
         patient_id: activePatientId,
-        visit_date: values.visit_date,
-        chief_complaint: values.chief_complaint.trim(),
-        history: values.history.trim() || null,
-        physical_exam: values.physical_exam.trim() || null,
-        blood_pressure: values.blood_pressure.trim() || null,
-        temperature: numberOrNull(values.temperature),
-        diagnosis: values.diagnosis.trim(),
-        treatment: values.treatment.trim() || null,
-        prescription: values.prescription.trim() || null,
-        notes: values.notes.trim() || null,
         created_by: currentUser.id
-      };
-
-      try {
-        const { error } = await client
-          .from('encounters')
-          .insert(payload);
-
-        if (error) throw error;
-
-        alert('Rekam medis berhasil disimpan.');
-        await renderEncountersPage(activePatientId);
-
-      } catch (error) {
-        console.error('Save encounter error:', error);
-        showMessage(
-          'encounterMessage',
-          'Gagal menyimpan: ' + error.message
-        );
-      } finally {
-        button.disabled = false;
-      }
-    };
-}
-
-// ============================================
-// DETAIL REKAM MEDIS
-// ============================================
-
-function showEncounterDetail(encounterId, records) {
-  const record = records.find(item => item.id === encounterId);
-  if (!record) return;
-
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  page.innerHTML = `
-    <section class="panel">
-      <h2>Detail Rekam Medis</h2>
-
-      <p><strong>Tanggal:</strong> ${esc(record.visit_date || '-')}</p>
-      <p><strong>Keluhan:</strong> ${esc(record.chief_complaint || '-')}</p>
-      <p><strong>Riwayat:</strong> ${esc(record.history || '-')}</p>
-      <p><strong>Pemeriksaan:</strong> ${esc(record.physical_exam || '-')}</p>
-      <p><strong>Tekanan Darah:</strong> ${esc(record.blood_pressure || '-')}</p>
-      <p><strong>Suhu:</strong> ${esc(record.temperature ?? '-')}</p>
-      <p><strong>Diagnosis:</strong> ${esc(record.diagnosis || '-')}</p>
-      <p><strong>Tindakan:</strong> ${esc(record.treatment || '-')}</p>
-      <p><strong>Resep:</strong> ${esc(record.prescription || '-')}</p>
-      <p><strong>Catatan:</strong> ${esc(record.notes || '-')}</p>
-
-      <button id="backEncounterList" type="button">
-        Kembali
-      </button>
-    </section>
-  `;
-
-  document.querySelector('#backEncounterList').onclick =
-    () => renderEncountersPage(activePatientId);
-}
-
-// ============================================
-// AUDIT AKTIVITAS
-// ============================================
-
-async function loadAudit() {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  page.innerHTML = `
-    <section class="panel">
-      <div class="section-header">
-        <h2>Audit Aktivitas</h2>
-        <button id="refreshAudit" type="button">
-          Muat Ulang
-        </button>
-      </div>
-
-      <div id="auditList">Memuat data audit...</div>
-    </section>
-  `;
-
-  document.querySelector('#refreshAudit').onclick = loadAudit;
-
-  const list = document.querySelector('#auditList');
-
-  try {
-    const { data, error } = await client
-      .from('encounter_audit_logs')
-      .select('*')
-      .eq('clinic_id', CLINIC_ID)
-      .order('changed_at', { ascending: false })
-      .limit(100);
-
-    if (error) throw error;
-
-    auditCache = data || [];
-
-    if (!auditCache.length) {
-      list.innerHTML = '<p>Belum ada aktivitas audit.</p>';
-      return;
-    }
-
-    const userIds = [
-      ...new Set(
-        auditCache
-          .map(log => log.changed_by)
-          .filter(Boolean)
-      )
-    ];
-
-    let userMap = {};
-
-    if (userIds.length) {
-      const { data: users, error: usersError } = await client
-        .from('clinic_members')
-        .select('user_id,full_name')
-        .eq('clinic_id', CLINIC_ID)
-        .in('user_id', userIds);
-
-      if (!usersError && users) {
-        users.forEach(user => {
-          userMap[user.user_id] = user.full_name || user.user_id;
-        });
-      }
-    }
-
-    list.innerHTML = `
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>Waktu</th>
-              <th>Pengguna</th>
-              <th>Aksi</th>
-              <th>Detail</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${auditCache.map((log, index) => `
-              <tr>
-                <td>${esc(log.changed_at || '-')}</td>
-                <td>${esc(userMap[log.changed_by] || log.changed_by || '-')}</td>
-                <td>${esc(log.action || log.operation || '-')}</td>
-                <td>
-                  <button
-                    type="button"
-                    data-audit-detail="${index}">
-                    Lihat
-                  </button>
-                </td>
-              </tr>
-              <tr id="auditDetail${index}" hidden>
-                <td colspan="4">
-                  <strong>Data sebelum:</strong>
-                  <pre>${esc(JSON.stringify(log.old_data || {}, null, 2))}</pre>
-                  <strong>Data sesudah:</strong>
-                  <pre>${esc(JSON.stringify(log.new_data || {}, null, 2))}</pre>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
-
-    list.querySelectorAll('[data-audit-detail]').forEach(button => {
-      button.onclick = () => {
-        const detail = document.getElementById(
-          `auditDetail${button.dataset.auditDetail}`
-        );
-
-        if (detail) detail.hidden = !detail.hidden;
-      };
-    });
-
-  } catch (error) {
-    console.error('Load audit error:', error);
-    list.innerHTML = `
-      <p>Gagal memuat audit: ${esc(error.message)}</p>
-    `;
+      });
   }
+
+  button.disabled = false;
+
+  if (result.error) {
+    showMessage('encounterMessage', result.error.message);
+    return;
+  }
+
+  showMessage(
+    'encounterMessage',
+    editingEncounterId
+      ? 'Rekam medis berhasil diperbarui.'
+      : 'Rekam medis berhasil disimpan.'
+  );
+
+  editingEncounterId = null;
+
+  await loadEncounterHistory(activePatientId);
+
+  setTimeout(() => {
+    const editor = document.querySelector('#encounterEditor');
+    if (editor) editor.innerHTML = '';
+  }, 1000);
+}
+
+// ============================================
+// RIWAYAT REKAM MEDIS
+// ============================================
+
+async function loadEncounterHistory(patientId) {
+  const history = document.querySelector('#encounterHistory');
+  if (!history) return;
+
+  history.innerHTML =
+    '<section class="panel">Memuat riwayat kunjungan...</section>';
+
+  const { data, error } = await client
+    .from('encounters')
+    .select('*')
+    .eq('clinic_id', CLINIC_ID)
+    .eq('patient_id', patientId)
+    .order('visit_date', { ascending: false })
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    history.innerHTML = `
+      <section class="panel">
+        Gagal memuat riwayat: ${esc(error.message)}
+      </section>
+    `;
+    return;
+  }
+
+  const patient = patientCache.find(p => p.id === patientId);
+
+  history.innerHTML = `
+    <section class="panel">
+      <h2>Riwayat Rekam Medis</h2>
+      <p>
+        Pasien:
+        <strong>${esc(patient?.name || '')}</strong>
+      </p>
+
+      <p class="muted">${data.length} kunjungan tercatat</p>
+
+      <div id="historyList">
+        ${data.map(record => `
+          <article class="panel">
+            <div class="top">
+              <h3>Kunjungan ${esc(record.visit_date)}</h3>
+              <button type="button"
+                data-edit="${esc(record.id)}">
+                Perbarui
+              </button>
+            </div>
+
+            <p>
+              <strong>Keluhan:</strong>
+              ${esc(record.complaint || '-')}
+            </p>
+
+            <p>
+              <strong>Riwayat penyakit:</strong>
+              ${esc(record.history_of_present_illness || '-')}
+            </p>
+
+            <p>
+              <strong>Tekanan darah:</strong>
+              ${esc(record.blood_pressure || '-')}
+            </p>
+
+            <p>
+              <strong>Nadi:</strong>
+              ${esc(record.pulse ?? '-')}
+              x/menit
+            </p>
+
+            <p>
+              <strong>Suhu:</strong>
+              ${esc(record.temperature ?? '-')}
+              °C
+            </p>
+
+            <p>
+              <strong>Pernapasan:</strong>
+              ${esc(record.respiratory_rate ?? '-')}
+              x/menit
+            </p>
+
+            <p>
+              <strong>Berat badan:</strong>
+              ${esc(record.weight ?? '-')} kg
+            </p>
+
+            <p>
+              <strong>Tinggi badan:</strong>
+              ${esc(record.height ?? '-')} cm
+            </p>
+
+            <p>
+              <strong>Pemeriksaan fisik:</strong>
+              ${esc(record.physical_exam || '-')}
+            </p>
+
+            <p>
+              <strong>Diagnosis / asesmen:</strong>
+              ${esc(record.assessment || '-')}
+            </p>
+
+            <p>
+              <strong>Rencana tindakan:</strong>
+              ${esc(record.plan || '-')}
+            </p>
+
+            <p>
+              <strong>Catatan perkembangan:</strong>
+              ${esc(record.progress_note || '-')}
+            </p>
+          </article>
+        `).join('') ||
+        '<p>Belum ada riwayat kunjungan.</p>'}
+      </div>
+    </section>
+  `;
+
+  history.querySelectorAll('[data-edit]').forEach(button => {
+    button.onclick = async () => {
+      const recordId = button.dataset.edit;
+
+      const { data: record, error: fetchError } = await client
+        .from('encounters')
+        .select('*')
+        .eq('id', recordId)
+        .eq('clinic_id', CLINIC_ID)
+        .eq('patient_id', patientId)
+        .maybeSingle();
+
+      if (fetchError || !record) {
+        alert(fetchError?.message || 'Rekam medis tidak ditemukan.');
+        return;
+      }
+
+      renderEncounterForm(record);
+    };
+  });
 }
 
 // ============================================
 // MANAJEMEN PENGGUNA
+// KHUSUS ADMIN DAN OWNER
 // ============================================
 
 async function loadUsers() {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  page.innerHTML = `
-    <section class="panel">
-      <div class="section-header">
-        <h2>Manajemen Pengguna</h2>
-        <button id="refreshUsers" type="button">
-          Muat Ulang
-        </button>
-      </div>
-
-      <p>Daftar pengguna yang terdaftar sebagai anggota klinik.</p>
-      <div id="userList">Memuat pengguna...</div>
-    </section>
-  `;
-
-  document.querySelector('#refreshUsers').onclick = loadUsers;
-
   const list = document.querySelector('#userList');
 
-  try {
-    const { data, error } = await client
-      .from('clinic_members')
-      .select('user_id,full_name,role,active')
+  if (!list) return;
+
+  const role = String(currentMembership?.role || '')
+    .toLowerCase();
+
+  if (!['admin', 'owner'].includes(role)) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">Anda tidak memiliki akses.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  list.innerHTML = `
+    <tr>
+      <td colspan="4">Memuat daftar pengguna...</td>
+    </tr>
+  `;
+
+  const { data, error } = await client
+    .from('clinic_members')
+    .select('user_id,full_name,role,active')
+    .eq('clinic_id', CLINIC_ID)
+    .order('full_name', { ascending: true });
+
+  if (error) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">${esc(error.message)}</td>
+      </tr>
+    `;
+    return;
+  }
+
+  if (!data || data.length === 0) {
+    list.innerHTML = `
+      <tr>
+        <td colspan="4">Belum ada anggota klinik.</td>
+      </tr>
+    `;
+    return;
+  }
+
+  list.innerHTML = data.map(member => `
+    <tr>
+      <td>${esc(member.full_name || 'Belum ada nama')}</td>
+      <td>${esc(member.user_id)}</td>
+      <td>${esc(member.role)}</td>
+      <td>
+        ${member.active
+          ? '<span>Aktif</span>'
+          : '<span>Nonaktif</span>'}
+      </td>
+    </tr>
+  `).join('');
+
+  showMessage(
+    'userMessage',
+    `${data.length} anggota klinik ditemukan.`
+  );
+}
+
+// ============================================
+// RIWAYAT AKTIVITAS AUDIT
+// KHUSUS ADMIN DAN OWNER
+// ============================================
+
+async function loadAudit() {
+  const list = document.querySelector('#auditList');
+
+  if (!list) return;
+
+  const role = String(currentMembership?.role || '')
+    .toLowerCase();
+
+  if (!['admin', 'owner'].includes(role)) {
+    list.textContent = 'Anda tidak memiliki akses audit.';
+    return;
+  }
+
+  list.textContent = 'Memuat riwayat aktivitas...';
+
+  const { data: logs, error } = await client
+    .from('encounter_audit_logs')
+    .select(`
+      id,
+      clinic_id,
+      encounter_id,
+      action,
+      changed_by,
+      changed_at,
+      old_data,
+      new_data
+    `)
+    .eq('clinic_id', CLINIC_ID)
+    .order('changed_at', { ascending: false })
+    .limit(100);
+
+  if (error) {
+    list.textContent =
+      'Gagal memuat audit: ' + error.message;
+    return;
+  }
+
+  auditCache = logs || [];
+
+  if (!auditCache.length) {
+    list.textContent = 'Belum ada aktivitas audit.';
+    return;
+  }
+
+  const patientIds = [...new Set(
+    auditCache
+      .map(log =>
+        log.new_data?.patient_id ||
+        log.old_data?.patient_id
+      )
+      .filter(Boolean)
+  )];
+
+  const userIds = [...new Set(
+    auditCache
+      .map(log => log.changed_by)
+      .filter(Boolean)
+  )];
+
+  let patients = [];
+  let members = [];
+
+  if (patientIds.length) {
+    const result = await client
+      .from('patients')
+      .select('id,mrn,name')
       .eq('clinic_id', CLINIC_ID)
-      .order('full_name', { ascending: true });
+      .in('id', patientIds);
 
-    if (error) throw error;
+    if (!result.error) {
+      patients = result.data || [];
+    }
+  }
 
-    if (!data || !data.length) {
-      list.innerHTML = '<p>Belum ada pengguna.</p>';
+  if (userIds.length) {
+    const result = await client
+      .from('clinic_members')
+      .select('user_id,full_name,role')
+      .eq('clinic_id', CLINIC_ID)
+      .in('user_id', userIds);
+
+    if (!result.error) {
+      members = result.data || [];
+    }
+  }
+
+  list.innerHTML = auditCache.map(log => {
+    const patientId =
+      log.new_data?.patient_id ||
+      log.old_data?.patient_id;
+
+    const patient = patients.find(
+      p => p.id === patientId
+    );
+
+    const member = members.find(
+      m => m.user_id === log.changed_by
+    );
+
+    const actionLabel =
+      log.action === 'INSERT'
+        ? 'Rekam medis dibuat'
+        : 'Rekam medis diperbarui';
+
+    const dateLabel = new Date(
+      log.changed_at
+    ).toLocaleString('id-ID');
+
+    return `
+      <article class="panel">
+        <h3>${esc(actionLabel)}</h3>
+
+        <p>
+          <strong>Pasien:</strong>
+          ${esc(patient?.name || 'Data tidak tersedia')}
+        </p>
+
+        <p>
+          <strong>No. RM:</strong>
+          ${esc(patient?.mrn || '-')}
+        </p>
+
+        <p>
+          <strong>Petugas:</strong>
+          ${esc(member?.full_name || log.changed_by || '-')}
+        </p>
+
+        <p>
+          <strong>Peran:</strong>
+          ${esc(member?.role || '-')}
+        </p>
+
+        <p>
+          <strong>Waktu:</strong>
+          ${esc(dateLabel)}
+        </p>
+
+        <button type="button"
+          data-audit-detail="${esc(log.id)}">
+          Lihat Detail Perubahan
+        </button>
+
+        <div id="audit-detail-${esc(log.id)}" hidden></div>
+      </article>
+    `;
+  }).join('');
+
+  list.querySelectorAll('[data-audit-detail]')
+    .forEach(button => {
+      button.onclick = () => {
+        const log = auditCache.find(
+          item => item.id === button.dataset.auditDetail
+        );
+
+        if (!log) return;
+
+        const detail = document.querySelector(
+          '#audit-detail-' + log.id
+        );
+
+        if (detail.hidden) {
+          detail.innerHTML = auditSnapshotHtml(log);
+          detail.hidden = false;
+          button.textContent = 'Tutup Detail';
+        } else {
+          detail.hidden = true;
+          button.textContent = 'Lihat Detail Perubahan';
+        }
+      };
+    });
+}
+
+
+// ============================================
+// PERBANDINGAN DATA SEBELUM DAN SESUDAH
+// ============================================
+
+function auditSnapshotHtml(log) {
+  const fields = {
+    visit_date: 'Tanggal kunjungan',
+    complaint: 'Keluhan',
+    history_of_present_illness: 'Riwayat penyakit',
+    blood_pressure: 'Tekanan darah',
+    pulse: 'Nadi',
+    temperature: 'Suhu',
+    respiratory_rate: 'Pernapasan',
+    weight: 'Berat badan',
+    height: 'Tinggi badan',
+    physical_exam: 'Pemeriksaan fisik',
+    assessment: 'Diagnosis / asesmen',
+    plan: 'Rencana tindakan',
+    progress_note: 'Catatan perkembangan'
+  };
+
+  function renderSnapshot(data) {
+    if (!data) {
+      return '<p>Belum ada data sebelumnya.</p>';
+    }
+
+    return Object.entries(fields).map(([key, label]) => `
+      <p>
+        <strong>${esc(label)}:</strong>
+        ${esc(data[key] ?? '-')}
+      </p>
+    `).join('');
+  }
+
+  return `
+    <section class="panel">
+      <h3>Data Sebelum Perubahan</h3>
+      ${renderSnapshot(log.old_data)}
+
+      <hr>
+
+      <h3>Data Sesudah Perubahan</h3>
+      ${renderSnapshot(log.new_data)}
+    </section>
+  `;
+}
+
+// ============================================
+// LOGOUT
+// ============================================
+
+if (logoutBtn) {
+  logoutBtn.onclick = async () => {
+    const { error } = await client.auth.signOut();
+
+    if (error) {
+      alert(error.message);
       return;
     }
 
-    list.innerHTML = `
-      <div class="table-wrapper">
-        <table>
-          <thead>
-            <tr>
-              <th>Nama Pengguna</th>
-              <th>User ID</th>
-              <th>Peran</th>
-              <th>Status</th>
-              <th>Aksi</th>
-            </tr>
-          </thead>
+    currentUser = null;
+    currentMembership = null;
+    patientCache = [];
+    activePatientId = null;
 
-          <tbody>
-            ${data.map(user => `
-              <tr>
-                <td>${esc(user.full_name || '-')}</td>
-                <td>${esc(user.user_id)}</td>
-                <td>${esc(user.role)}</td>
-                <td>${user.active ? 'Aktif' : 'Tidak Aktif'}</td>
-                <td>
-                  <button
-                    type="button"
-                    data-edit-user="${esc(user.user_id)}">
-                    Ubah
-                  </button>
-                </td>
-              </tr>
-            `).join('')}
-          </tbody>
-        </table>
-      </div>
-    `;
+    logoutBtn.hidden = true;
+    setStatus('Keluar');
 
-    list.querySelectorAll('[data-edit-user]').forEach(button => {
-      button.onclick = () => {
-        const user = data.find(
-          item => item.user_id === button.dataset.editUser
-        );
-
-        if (user) renderUserForm(user);
-      };
-    });
-
-  } catch (error) {
-    console.error('Load users error:', error);
-    list.innerHTML = `
-      <p>Gagal memuat pengguna: ${esc(error.message)}</p>
-    `;
-  }
+    loginView();
+  };
 }
 
 // ============================================
-// FORM UBAH PENGGUNA
+// PEMERIKSAAN SESI SAAT APLIKASI DIBUKA
 // ============================================
 
-function renderUserForm(user) {
-  const page = document.querySelector('#pageContent');
-  if (!page) return;
-
-  page.innerHTML = `
-    <section class="panel">
-      <h2>Ubah Pengguna Klinik</h2>
-
-      <p><strong>Nama:</strong> ${esc(user.full_name || '-')}</p>
-      <p><strong>User ID:</strong> ${esc(user.user_id)}</p>
-
-      <form id="userForm">
-        <label>
-          Peran Pengguna
-          <select name="role" required>
-            <option value="admin" ${user.role === 'admin' ? 'selected' : ''}>
-              Admin
-            </option>
-            <option value="doctor" ${user.role === 'doctor' ? 'selected' : ''}>
-              Dokter
-            </option>
-            <option value="nurse" ${user.role === 'nurse' ? 'selected' : ''}>
-              Perawat
-            </option>
-            <option value="staff" ${user.role === 'staff' ? 'selected' : ''}>
-              Staf
-            </option>
-            <option value="owner" ${user.role === 'owner' ? 'selected' : ''}>
-              Owner
-            </option>
-          </select>
-        </label>
-
-        <label>
-          Status Pengguna
-          <select name="active">
-            <option value="true" ${user.active ? 'selected' : ''}>
-              Aktif
-            </option>
-            <option value="false" ${!user.active ? 'selected' : ''}>
-              Tidak Aktif
-            </option>
-          </select>
-        </label>
-
-        <button type="submit">Simpan Perubahan</button>
-        <button id="cancelUserForm" type="button">Batal</button>
-
-        <p id="userFormMessage"></p>
-      </form>
-    </section>
-  `;
-
-  document.querySelector('#cancelUserForm').onclick = loadUsers;
-
-  document.querySelector('#userForm').onsubmit =
-    async event => {
-      event.preventDefault();
-
-      const form = event.currentTarget;
-      const button = form.querySelector('button[type="submit"]');
-      const values = Object.fromEntries(new FormData(form));
-
-      button.disabled = true;
-      showMessage('userFormMessage', 'Menyimpan perubahan...');
-
-      try {
-        const { data, error } = await client.rpc(
-          'manage_clinic_member',
-          {
-            p_clinic: CLINIC_ID,
-            p_user: user.user_id,
-            p_role: values.role,
-            p_active: values.active === 'true'
-          }
-        );
-
-        if (error) throw error;
-
-        alert('Data pengguna berhasil diperbarui.');
-        await loadUsers();
-
-      } catch (error) {
-        console.error('Update user error:', error);
-
-        showMessage(
-          'userFormMessage',
-          'Gagal memperbarui pengguna: ' + error.message
-        );
-      } finally {
-        button.disabled = false;
-      }
-    };
-}
-
-// ============================================
-// INISIALISASI APLIKASI
-// ============================================
-
-async function initApp() {
-  setStatus('Memeriksa sesi login...');
-
+(async function startApp() {
   try {
-    const {
-      data: { session },
-      error
-    } = await client.auth.getSession();
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker
+        .register('./sw.js')
+        .catch(error => console.warn('Service Worker:', error));
+    }
+
+    const { data: { session }, error } =
+      await client.auth.getSession();
 
     if (error) throw error;
 
     if (session) {
       await dashboard();
     } else {
-      if (logoutBtn) logoutBtn.hidden = true;
-
-      setStatus('Belum login');
       loginView();
+      setStatus('Belum login');
     }
-
   } catch (error) {
-    console.error('Init app error:', error);
-
-    setStatus('Gagal memeriksa sesi');
-
-    if (app) {
-      app.innerHTML = `
-        <section class="panel">
-          <h2>Gagal Memulai Aplikasi</h2>
-          <p>${esc(error.message)}</p>
-          <button onclick="initApp()">Coba Lagi</button>
-        </section>
-      `;
-    }
+    app.innerHTML = `
+      <section class="panel">
+        <h2>Terjadi kesalahan</h2>
+        <p>${esc(error.message)}</p>
+      </section>
+    `;
   }
-}
+})();
 
-// ============================================
-// PEMANTAUAN PERUBAHAN SESI
-// ============================================
-
+// Menangani sesi yang berakhir dari luar aplikasi.
 client.auth.onAuthStateChange((event, session) => {
-  if (event === 'SIGNED_OUT') {
+  if (event === 'SIGNED_OUT' && !session) {
     currentUser = null;
     currentMembership = null;
-
     if (logoutBtn) logoutBtn.hidden = true;
-
-    setStatus('Belum login');
     loginView();
+    setStatus('Keluar');
   }
 });
-
-/ ============================================
-// HELPER: PEMBUAT NOMOR REKAM MEDIS (MRN)
-// ============================================
-
-function generateMRN() {
-  const date = new Date();
-  const year = date.getFullYear().toString().slice(-2);
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-
-  const random = Math.floor(1000 + Math.random() * 9000);
-
-  return `RM${year}${month}${day}${random}`;
-}
-
-// ============================================
-// JALANKAN APLIKASI
-// ============================================
-
-initApp();
